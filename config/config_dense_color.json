@@ -1,0 +1,38 @@
+{
+  "dense_color": {
+    // ROS topic for the rectified (rotated) camera image
+    "image_topic": "/camera/image_rect",
+    // ROS topic for camera intrinsics (latched — used once on first message)
+    "camera_info_topic": "/camera/image_rect/camera_info",
+
+    // Maximum time difference (seconds) between a LiDAR frame and its matched
+    // image.  Frames with no image within this window are accumulated uncolored.
+    "image_time_tolerance": 0.5,
+
+    // How often (seconds) the accumulated dense map is re-published on ~/dense_map
+    "map_publish_interval": 4.0,
+
+    // Directory to save accumulated map as PCD snapshots (one file per publish).
+    // Set to "" to disable.  Each file is named dense_map_NNNN.pcd (binary XYZRGB).
+    "pcd_save_dir": "dense_maps",
+
+    // Camera pose expressed in the LiDAR frame: [x, y, z, qx, qy, qz, qw]
+    // i.e.  p_lidar = T_lidar_camera * p_camera
+    // Derived from li_torch.xacro:
+    //   rslidar: xyz=[0.11875,0,0.023] rpy=[0,-90°,180°] from base_link
+    //   camera:  xyz=[0.186,0,-0.066]  rpy=[90°,0,0] + optical rpy=[-90°,0,-90°]
+    //   +90° CCW rotation about Z to match image_rotate 90° CW output frame.
+    "T_lidar_camera": [-0.089, 0.0, 0.06725, 0.0, 0.0, 0.7071068, 0.7071068],
+
+    // Approximate intrinsics derived from RPi Camera 3 (IMX708) specs:
+    //   HFoV=66°, original capture 1920x1080, rotated 90° to 1080x1920 by image_rotate.
+    //   fx = (1920/2)/tan(33°) ≈ 1478.  After rotation: cx=cy_orig≈540, cy=cx_orig≈960.
+    //   Replace with calibrated values (e.g. from ros2 run camera_calibration) for accuracy.
+    "fx": 1478.0,
+    "fy": 1478.0,
+    "cx": 540.0,
+    "cy": 960.0,
+    "image_width":  1080,
+    "image_height": 1920
+  }
+}

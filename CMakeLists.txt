@@ -108,6 +108,12 @@ if(ENABLE_FLATEARTHER)
   list(APPEND glim_ext_LIBRARIES flat_earther)
 endif()
 
+option(ENABLE_DENSE_COLOR "Enable dense colorized mapping module" ON)
+if(ENABLE_DENSE_COLOR)
+  add_subdirectory(modules/mapping/dense_color)
+  list(APPEND glim_ext_LIBRARIES dense_color)
+endif()
+
 #############
 ## Install ##
 #############
