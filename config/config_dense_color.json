@@ -12,6 +12,11 @@
     // How often (seconds) the accumulated dense map is re-published on ~/dense_map
     "map_publish_interval": 4.0,
 
+    // Voxel grid resolution (metres) applied when accumulating and when publishing/saving.
+    // Keeps one coloured point per voxel — eliminates duplicate points from overlapping scans.
+    // 0.0 = disabled.  0.05 = 5 cm voxels (good balance).  Increase to 0.1 for sparser output.
+    "map_voxel_resolution": 0.05,
+
     // Directory to save accumulated map as PCD snapshots (one file per publish).
     // Set to "" to disable.  Each file is named dense_map_NNNN.pcd (binary XYZRGB).
     "pcd_save_dir": "dense_maps",

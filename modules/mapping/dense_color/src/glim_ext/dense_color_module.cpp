@@ -77,6 +77,39 @@ static void save_pcd(const std::string& path, const std::vector<float>& data) {
   f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size() * sizeof(float)));
 }
 
+// ─── Voxel filter ─────────────────────────────────────────────────────────────
+// Keeps one point per voxel (first-seen wins).  data layout: 4 floats per point [x,y,z,rgb].
+
+static std::vector<float> voxel_filter(const std::vector<float>& data, float resolution) {
+  const size_t n = data.size() / 4;
+  if (n == 0 || resolution <= 0.0f) return data;
+
+  const float inv = 1.0f / resolution;
+
+  // Pack three voxel indices into one uint64 key — good up to ±2M voxels per axis
+  auto key_of = [&](size_t i) -> uint64_t {
+    const auto ix = static_cast<int32_t>(std::floor(data[i * 4 + 0] * inv));
+    const auto iy = static_cast<int32_t>(std::floor(data[i * 4 + 1] * inv));
+    const auto iz = static_cast<int32_t>(std::floor(data[i * 4 + 2] * inv));
+    return (static_cast<uint64_t>(static_cast<uint32_t>(ix)) << 42) ^
+           (static_cast<uint64_t>(static_cast<uint32_t>(iy)) << 21) ^
+           static_cast<uint64_t>(static_cast<uint32_t>(iz));
+  };
+
+  std::unordered_map<uint64_t, bool> seen;
+  seen.reserve(n);
+
+  std::vector<float> out;
+  out.reserve(n * 4);
+
+  for (size_t i = 0; i < n; ++i) {
+    if (seen.emplace(key_of(i), true).second) {
+      out.insert(out.end(), data.data() + i * 4, data.data() + i * 4 + 4);
+    }
+  }
+  return out;
+}
+
 // ─── DenseColorModule ─────────────────────────────────────────────────────────
 
 DenseColorModule::DenseColorModule() : stop_(false), logger_(create_module_logger("dense_color")) {
@@ -88,8 +121,9 @@ DenseColorModule::DenseColorModule() : stop_(false), logger_(create_module_logge
   image_topic_          = cfg.param<std::string>("dense_color", "image_topic",         "/camera/image_rect");
   camera_info_topic_    = cfg.param<std::string>("dense_color", "camera_info_topic",   "/camera/camera_info");
   image_time_tolerance_ = cfg.param<double>("dense_color",      "image_time_tolerance", 0.5);
-  map_publish_interval_ = cfg.param<double>("dense_color",      "map_publish_interval", 4.0);
-  pcd_save_dir_         = cfg.param<std::string>("dense_color", "pcd_save_dir",         "");
+  map_publish_interval_  = cfg.param<double>("dense_color",      "map_publish_interval",  4.0);
+  map_voxel_resolution_  = static_cast<float>(cfg.param<double>("dense_color", "map_voxel_resolution", 0.05));
+  pcd_save_dir_          = cfg.param<std::string>("dense_color", "pcd_save_dir",          "");
 
   if (!pcd_save_dir_.empty()) {
     std::filesystem::create_directories(pcd_save_dir_);
@@ -338,8 +372,18 @@ void DenseColorModule::process_frame(
   }
 
   {
+    const auto filtered = voxel_filter(frame_data, map_voxel_resolution_);
     std::lock_guard<std::mutex> lk(map_mutex_);
-    map_data_.insert(map_data_.end(), frame_data.begin(), frame_data.end());
+    map_data_.insert(map_data_.end(), filtered.begin(), filtered.end());
+  }
+
+  // Release raw points after colorization — they're no longer needed and are the
+  // dominant memory consumer when keep_raw_points is true.
+  // Two levels of const to strip: EstimationFrame::ConstPtr and PreprocessedFrame::ConstPtr.
+  {
+    using RawFrameT = std::remove_const_t<std::remove_reference_t<decltype(*frame->raw_frame)>>;
+    auto& ef = const_cast<EstimationFrame&>(*frame);
+    const_cast<RawFrameT&>(*ef.raw_frame).raw_points.reset();
   }
 }
 
@@ -353,16 +397,17 @@ void DenseColorModule::publish_map(double stamp) {
     snapshot = map_data_;
   }
 
-  map_pub_->publish(*make_xyzrgb_cloud("map", stamp, snapshot));
+  const auto pub_data = voxel_filter(snapshot, map_voxel_resolution_);
+  map_pub_->publish(*make_xyzrgb_cloud("map", stamp, pub_data));
 
   if (!pcd_save_dir_.empty()) {
     char name[64];
     std::snprintf(name, sizeof(name), "/dense_map_%04d.pcd", pcd_save_count_++);
     const std::string path = pcd_save_dir_ + name;
-    save_pcd(path, snapshot);
-    logger_->info("published dense map: {} points  →  {}", snapshot.size() / 4, path);
+    save_pcd(path, pub_data);
+    logger_->info("published dense map: {} points  →  {}", pub_data.size() / 4, path);
   } else {
-    logger_->info("published dense map: {} points", snapshot.size() / 4);
+    logger_->info("published dense map: {} points", pub_data.size() / 4);
   }
 }
 

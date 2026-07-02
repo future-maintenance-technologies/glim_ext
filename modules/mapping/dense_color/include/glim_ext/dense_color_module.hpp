@@ -58,9 +58,10 @@ private:
   // ---- Config ----
   std::string image_topic_;
   std::string camera_info_topic_;
-  double image_time_tolerance_;  ///< Max |t_lidar - t_image| in seconds to attempt colorization
-  double map_publish_interval_;  ///< Seconds between accumulated map publishes
-  std::string pcd_save_dir_;     ///< Directory for PCD snapshots; empty = disabled
+  double image_time_tolerance_;    ///< Max |t_lidar - t_image| in seconds to attempt colorization
+  double map_publish_interval_;    ///< Seconds between accumulated map publishes
+  std::string pcd_save_dir_;       ///< Directory for PCD snapshots; empty = disabled
+  float  map_voxel_resolution_;    ///< Voxel size for map dedup (metres); 0 = disabled
   Eigen::Isometry3d T_lidar_camera_;  ///< Camera pose in LiDAR frame [x,y,z,qx,qy,qz,qw]
 
   // ---- Camera model ----
