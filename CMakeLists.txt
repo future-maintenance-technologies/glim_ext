@@ -3,12 +3,24 @@ project(glim_ext)
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_LIST_DIR}/cmake")
 
+# GTSAM selection: glim / gtsam_points are built against the notbb GTSAM 4.3 in
+# /usr/local (KeyVector uses std::allocator). The ROS underlay ships a conflicting
+# TBB GTSAM 4.2 (/opt/ros/.../cmake/GTSAM, KeyVector uses tbb_allocator) that would
+# otherwise be found first, making modules dlopen-fail at runtime with
+# "undefined symbol: gtsam::NonlinearFactor::rekey(std::vector<Key, tbb_allocator>)".
+# Force the notbb GTSAM here (before find_package(glim), whose find_dependency(GTSAM)
+# would otherwise cache the wrong one) so extension modules match glim's ABI.
+if(EXISTS "/usr/local/lib/cmake/GTSAM/GTSAMConfig.cmake")
+  set(GTSAM_DIR "/usr/local/lib/cmake/GTSAM" CACHE PATH "notbb GTSAM matching glim" FORCE)
+endif()
+
 # Odometry estimation modules
 option(ENABLE_ORBSLAM "Enable ORB-SLAM odometry" OFF)
 option(ENABLE_VELSUPP "Enable Velocity suppressor" ON)
 option(ENABLE_IMUVAL "Enable IMU calibration validator" ON)
 option(ENABLE_IMUPRED "Enable IMU prediction module" ON)
 option(ENABLE_GRAVITY "Enable Gravity estimation and correction module" ON)
+option(ENABLE_ENCODER_ODOM "Enable wheel-encoder rail odometry prior (ARIIS)" ON)
 option(ENABLE_DESKEWING "Enable Point Cloud Deskewing module" ON)
 option(ENABLE_FASTLIO2 "Enable FAST-LIO2 odometry" OFF)
 
@@ -74,6 +86,11 @@ endif()
 if(ENABLE_GRAVITY)
   add_subdirectory(modules/odometry/gravity_estimator)
   list(APPEND glim_ext_LIBRARIES gravity_estimator)
+endif()
+
+if(ENABLE_ENCODER_ODOM)
+  add_subdirectory(modules/odometry/encoder_odom_prior)
+  list(APPEND glim_ext_LIBRARIES encoder_odom_prior)
 endif()
 
 if(ENABLE_DESKEWING)
