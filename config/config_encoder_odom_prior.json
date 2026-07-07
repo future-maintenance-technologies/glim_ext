@@ -3,19 +3,21 @@
   // encoder_topic         : nav_msgs/Odometry topic carrying rail odometry.
   //                       : pose.position.x = cumulative signed arc length s [m]; twist.linear.x = forward speed vx [m/s].
   //
-  // forward_axis_in_imu   : IMU-frame (equinox_imu_link) direction corresponding to INCREASING encoder arc length s,
-  //                       : as a 3-vector (normalized automatically). t_rel = ds * this_axis, so the SIGN must match the
-  //                       : encoder: /encoder_odom_rail reports vx<0 and ds<0 while the platform physically advances, so
-  //                       : this axis is the NEGATIVE of physical-forward.
-  //                       : Physical forward (from /sbg_1/imu/odometry body velocity while moving ~4.3 m/s) = [-0.204,0.979,-0.003]
-  //                       : (~+y; z is up per mean accel ~[0,0,9.8]). Encoder s DECREASES for that motion, so the +s direction
-  //                       : is its negative -> [0.204, -0.979, 0.003]. (The nominal ARIIS URDF's ~[-1,0,0] is unreliable: the
-  //                       : calibrated T_lidar_imu is a general rotation, not the nominal mount.) Re-measure if the SBG is remounted.
+  // forward_axis_in_imu   : IMU-frame (equinox_imu_link) direction of INCREASING encoder arc length s (normalized).
+  //                       : t_rel = ds * this_axis, so the SIGN must match the encoder: /encoder_odom_rail reports vx<0
+  //                       : and ds<0 while the platform physically advances, so this axis is the NEGATIVE of physical-forward.
+  //                       : Physical forward (from /sbg_1/imu/odometry body velocity ~4.3 m/s) = [-0.204,0.979,-0.003] (~+y,
+  //                       : z up). Encoder s DECREASES for that motion -> +s direction is [0.204,-0.979,0.003]. The nominal
+  //                       : ARIIS URDF (~[-1,0,0]) is unreliable (calibrated T_lidar_imu != nominal mount). Re-measure if remounted.
   //
-  // trans_sigma           : Std-dev [m] on the inter-frame forward displacement. Small = trust the encoder distance hard.
-  // rot_sigma             : Std-dev [rad] on the inter-frame rotation. Large = leave attitude to LiDAR/IMU (do not fight them).
+  // --- Anisotropic between-factor noise (degeneracy-aware) ---
+  // trans_sigma_forward   : Std-dev [m] along forward_axis. SMALL -> encoder owns along-track distance (the degenerate axis).
+  // trans_sigma_perp      : Std-dev [m] perpendicular to forward_axis. LARGE -> LiDAR owns lateral/vertical (walls/floor are
+  //                       : well-observed in a tunnel; do not fight them). This split fixes both under-tracking and z/pitch drift.
+  // rot_sigma             : Std-dev [rad] on inter-frame rotation. Large -> leave attitude to LiDAR/IMU/gravity_estimator.
+  // (trans_sigma          : legacy isotropic value; if trans_sigma_forward is unset it defaults to this.)
   // max_time_gap          : If two consecutive frames are more than this far apart [s], skip the between-factor (stale encoder).
-  // min_displacement      : Skip the between-factor when |ds| is below this [m] (stationary; avoids degenerate zero-length factors).
+  // min_displacement      : Skip the between-factor when |ds| is below this [m] (stationary; avoids zero-length factors).
   //
   // --- Mid-motion recording start (bag begins while already moving) ---
   // seed_initial_velocity : If true, add a PriorFactor on V(id) from the encoder speed for the first frames, to repair the
@@ -24,14 +26,20 @@
   // vel_seed_sigma        : Std-dev [m/s] on the seeded velocity prior.
   */
   "encoder_odom_prior": {
-    "encoder_topic": "/encoder_odom_rail",
+    "//": "ODOM mode (odom_topic set): full 6-DoF relative pose from the robot_localization EKF (/odometry/filtered, encoder+IMU, GPS-denied) -> brings distance AND gravity-locked orientation. ENCODER mode (odom_topic ''): legacy translation-only.",
+    "odom_topic": "/odometry/filtered",
+    "odom_trans_sigma": 0.005,
+    "odom_rot_sigma": 0.5,
     "forward_axis_in_imu": [0.204, -0.979, 0.003],
-    "trans_sigma": 0.01,
+    "up_axis_in_imu": [0.002, -0.04, 0.999],
+    "encoder_topic": "/encoder_odom_rail",
+    "trans_sigma_forward": 0.005,
+    "trans_sigma_perp": 1.0,
     "rot_sigma": 1.0,
     "max_time_gap": 0.5,
     "min_displacement": 1e-4,
     "seed_initial_velocity": true,
-    "num_seed_frames": 20,
+    "num_seed_frames": 100000,
     "vel_seed_sigma": 0.1
   }
 }
